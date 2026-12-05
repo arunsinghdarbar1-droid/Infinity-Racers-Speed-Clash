@@ -1,8 +1,8 @@
 import {requestMap} from './map-loader.mjs';
 import {queryFor,convert,fresh,drive,onRoad} from './core.mjs';
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
+import * as THREE from './vendor/three.module.js';
 const $=id=>document.getElementById(id);
-let world=null,s=null,scene=null,car=null,renderer,camera,paused=true,keys={},last=0,acc=0,loading=false;
+let mapTick=0,world=null,s=null,scene=null,car=null,renderer,camera,paused=true,keys={},last=0,acc=0,loading=false;
 try{
  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(innerWidth,innerHeight);
@@ -46,12 +46,27 @@ function build(w){
  if(seg.width>=6){for(let q=3;q<d-3;q+=10){mark.push({x:a[0]+dx*q/d,y:.044,z:a[1]+dz*q/d,angle,w:.13,d:Math.min(3,d-q),h:.008})}}
  }
  instances(scene,new THREE.BoxGeometry(1,1,1),edgeMat,edges);instances(scene,new THREE.BoxGeometry(1,1,1),roadMat,asphalt);instances(scene,new THREE.CylinderGeometry(1,1,1,12),roadMat,joints);instances(scene,new THREE.BoxGeometry(1,1,1),lineMat,mark);
- for(const b of w.buildings){const shape=new THREE.Shape();b.ring.forEach((p,i)=>i?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();const geom=new THREE.ExtrudeGeometry(shape,{depth:b.height,bevelEnabled:false});geom.rotateX(-Math.PI/2);const o=mesh(geom,facade[Math.abs(Number(b.id)||0)%facade.length],scene,0,0,0);o.receiveShadow=true;o.castShadow=true}
+ // Group nearby buildings by material into bounded chunks to reduce draw calls.
+ const chunks=new Map();
+ for(const b of w.buildings){
+  const shape=new THREE.Shape();b.ring.forEach((p,i)=>i?shape.lineTo(p[0],-p[1]):shape.moveTo(p[0],-p[1]));shape.closePath();
+  const geom=new THREE.ExtrudeGeometry(shape,{depth:b.height,bevelEnabled:false});geom.rotateX(-Math.PI/2);
+  const materialIndex=Math.abs(Number(b.id)||0)%facade.length,key=Math.floor(b.bbox[0]/80)+':'+Math.floor(b.bbox[1]/80)+':'+materialIndex;
+  if(!chunks.has(key))chunks.set(key,{materialIndex,positions:[],normals:[],vertices:0});
+  const chunk=chunks.get(key),pos=geom.getAttribute('position').array,norm=geom.getAttribute('normal').array;
+  chunk.positions.push(pos.slice());chunk.normals.push(norm.slice());chunk.vertices+=pos.length;geom.dispose();
+ }
+ for(const chunk of chunks.values()){
+  const p=new Float32Array(chunk.vertices),n=new Float32Array(chunk.vertices);let offset=0;
+  for(let i=0;i<chunk.positions.length;i++){p.set(chunk.positions[i],offset);n.set(chunk.normals[i],offset);offset+=chunk.positions[i].length}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setAttribute('normal',new THREE.BufferAttribute(n,3));geo.computeBoundingSphere();
+  const o=mesh(geo,facade[chunk.materialIndex],scene,0,0,0);o.receiveShadow=true;o.castShadow=true;
+ }
  car=makeCar();scene.add(car);s=fresh(w);car.position.set(s.x,.04,s.z);car.rotation.y=s.yaw;camera.position.set(s.x-Math.sin(s.yaw)*8,4.1,s.z-Math.cos(s.yaw)*8);camera.lookAt(s.x,1.3,s.z);$('stats').textContent=w.roads.length+' roads / '+w.buildings.length+' footprints';$('pause').disabled=false;$('reset').disabled=false;
 }
 const getBounds=()=>Object.fromEntries(['south','west','north','east'].map(id=>[id,Number($(id).value)]));
-function loaded(data,b){const w=convert(data,b);if(w.segments.length>18000||w.buildings.length>2200)throw Error('This extract is too detailed for the prototype. Use a smaller area.');world=w;build(w);keys={};paused=false;acc=0;$('setup').hidden=true;$('pause').textContent='Pause'}
-async function load(file){if(loading)return;loading=true;$('load').disabled=true;$('status').textContent='Loading map geometry…';try{let b=getBounds(),q=queryFor(b),data;if(file){if(file.size>15000000)throw Error('Choose a smaller JSON extract (under 15 MB).');data=JSON.parse(await file.text())}else{data=await requestMap(q,{notify:msg=>$('status').textContent=msg,validate:data=>{try{convert(data,b);return true}catch{return false}}})}loaded(data,b)}catch(e){$('status').textContent='Map not loaded: '+e.message+' You can import a matching Overpass JSON file.'}finally{loading=false;$('load').disabled=false}}
+function loaded(data,b){const w=convert(data,b);if(w.segments.length>18000||w.buildings.length>5000)throw Error('This extract is too detailed for the prototype. Use a smaller area.');world=w;build(w);keys={};paused=false;acc=0;$('setup').hidden=true;$('pause').textContent='Pause'}
+async function load(file){if(loading)return;loading=true;$('load').disabled=true;$('status').textContent='Loading map geometry…';try{let b=getBounds(),q=queryFor(b),data;if(file){if(file.size>15000000)throw Error('Choose a smaller JSON extract (under 15 MB).');data=JSON.parse(await file.text())}else{const isDefault=b.south===22.747&&b.west===75.887&&b.north===22.759&&b.east===75.901;if(isDefault){const res=await fetch('./data/indore.json');if(!res.ok)throw Error('Bundled Indore map is not available in this build.');data=await res.json()}else{data=await requestMap(q,{notify:msg=>$('status').textContent=msg,validate:data=>{try{convert(data,b);return true}catch{return false}}})}}loaded(data,b)}catch(e){$('status').textContent='Map not loaded: '+e.message+' You can import a matching Overpass JSON file.'}finally{loading=false;$('load').disabled=false}}
 $('load').onclick=()=>load();$('file').onchange=e=>{if(e.target.files[0])load(e.target.files[0])};$('copyQuery').onclick=async()=>{try{await navigator.clipboard.writeText(queryFor(getBounds()));$('status').textContent='Copied: paste into Overpass Turbo, run and export raw JSON.'}catch(e){$('status').textContent=e.message}};
 function toggle(){if(!world)return;paused=!paused;keys={};acc=0;$('pause').textContent=paused?'Resume':'Pause'}
 $('pause').onclick=toggle;$('reset').onclick=()=>{if(world){s=fresh(world);keys={};acc=0}};
@@ -60,4 +75,4 @@ window.addEventListener('keydown',e=>{if(!world||!$('setup').hidden)return;if(bi
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};for(let t of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(t,()=>keys[b.dataset.k]=false)});
 window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
 let desired=new THREE.Vector3(),look=new THREE.Vector3();
-function frame(t){const dt=Math.min(.08,(t-(last||t))/1000);last=t;if(world){if(!paused){acc+=dt;while(acc>=1/60){drive(world,s,keys,1/60);acc-=1/60}}car.position.set(s.x,.04,s.z);car.rotation.y=s.yaw;const v=Math.hypot(s.vx,s.vz),dist=7.5+v*.055;desired.set(s.x-Math.sin(s.yaw)*dist,3.8+v*.025,s.z-Math.cos(s.yaw)*dist);camera.position.lerp(desired,1-Math.exp(-6*dt));look.set(s.x+Math.sin(s.yaw)*3,1.1,s.z+Math.cos(s.yaw)*3);camera.lookAt(look);const sun=scene.userData.sun;sun.position.set(s.x+24,65,s.z-32);sun.target.position.set(s.x,0,s.z);renderer.render(scene,camera);$('speed').textContent=Math.round(v*3.6);$('drift').textContent=Math.floor(s.drift);$('boost').style.width=s.boost+'%';$('surface').textContent=paused?'Paused':s.impact>0?'Impact':onRoad(world,s.x,s.z)?'Asphalt':'Off-road';drawMap()}requestAnimationFrame(frame)}requestAnimationFrame(frame);
+function frame(t){const dt=Math.min(.08,(t-(last||t))/1000);last=t;if(world){if(!paused){acc+=dt;while(acc>=1/60){drive(world,s,keys,1/60);acc-=1/60}}car.position.set(s.x,.04,s.z);car.rotation.y=s.yaw;const v=Math.hypot(s.vx,s.vz),dist=7.5+v*.055;desired.set(s.x-Math.sin(s.yaw)*dist,3.8+v*.025,s.z-Math.cos(s.yaw)*dist);camera.position.lerp(desired,1-Math.exp(-6*dt));look.set(s.x+Math.sin(s.yaw)*3,1.1,s.z+Math.cos(s.yaw)*3);camera.lookAt(look);const sun=scene.userData.sun;sun.position.set(s.x+24,65,s.z-32);sun.target.position.set(s.x,0,s.z);renderer.render(scene,camera);$('speed').textContent=Math.round(v*3.6);$('drift').textContent=Math.floor(s.drift);$('boost').style.width=s.boost+'%';$('surface').textContent=paused?'Paused':s.impact>0?'Impact':onRoad(world,s.x,s.z)?'Asphalt':'Off-road';mapTick+=dt;if(mapTick>=.1){drawMap();mapTick=0}}requestAnimationFrame(frame)}requestAnimationFrame(frame);

@@ -29,20 +29,40 @@ export function convert(osm,b){
  }
  if(!segments.length)throw Error('No supported road geometry in this area.');
  const limits=[(b.west-lon)*lonScale,-(b.north-lat)*scale,(b.east-lon)*lonScale,-(b.south-lat)*scale];
- const candidates=segments.filter(s=>{const x=(s.a[0]+s.b[0])/2,z=(s.a[1]+s.b[1])/2;return x>limits[0]+15&&x<limits[2]-15&&z>limits[1]+15&&z<limits[3]-15});
- const spawn=(candidates.length?candidates:segments).slice().sort((a,b)=>Math.hypot(a.a[0]+a.b[0],a.a[1]+a.b[1])-Math.hypot(b.a[0]+b.b[0],b.a[1]+b.b[1]))[0];
- return {roads,buildings,segments,limits,origin:{lat,lon},spawn:{x:(spawn.a[0]+spawn.b[0])/2,z:(spawn.a[1]+spawn.b[1])/2,yaw:Math.atan2(spawn.b[0]-spawn.a[0],spawn.b[1]-spawn.a[1])}};
+ const world={roads,buildings,segments,limits,origin:{lat,lon}};
+ world.roadIndex=makeIndex(segments,s=>[Math.min(s.a[0],s.b[0])-s.width/2-1,Math.min(s.a[1],s.b[1])-s.width/2-1,Math.max(s.a[0],s.b[0])+s.width/2+1,Math.max(s.a[1],s.b[1])+s.width/2+1]);
+ world.buildingIndex=makeIndex(buildings,b=>[b.bbox[0]-2,b.bbox[1]-2,b.bbox[2]+2,b.bbox[3]+2]);
+ const ordered=segments.slice().sort((a,b)=>Math.hypot(a.a[0]+a.b[0],a.a[1]+a.b[1])-Math.hypot(b.a[0]+b.b[0],b.a[1]+b.b[1]));
+ for(const seg of ordered){
+  const dx=seg.b[0]-seg.a[0],dz=seg.b[1]-seg.a[1],length=Math.hypot(dx,dz);
+  if(length<12||seg.width<4)continue;
+  const x=(seg.a[0]+seg.b[0])/2,z=(seg.a[1]+seg.b[1])/2,yaw=Math.atan2(dx,dz);
+  if(x<limits[0]+15||x>limits[2]-15||z<limits[1]+15||z>limits[3]-15)continue;
+  for(const dir of [1,-1]){
+   if([0,2,4,6,8].every(d=>!blocked(world,x+dir*dx/length*d,z+dir*dz/length*d)&&onRoad(world,x+dir*dx/length*d,z+dir*dz/length*d))){
+    world.spawn={x,z,yaw:yaw+(dir<0?Math.PI:0)};return world;
+   }
+  }
+ }
+ throw Error('No safe road spawn found. Select an area with accessible roads.');
 }
 export function distanceToSegment(x,z,a,b){
  const dx=b[0]-a[0],dz=b[1]-a[1],d=dx*dx+dz*dz;
  const t=d?clamp(((x-a[0])*dx+(z-a[1])*dz)/d,0,1):0;
  return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
 }
-export function onRoad(world,x,z){return world.segments.some(s=>distanceToSegment(x,z,s.a,s.b)<s.width/2+0.8)}
+const CELL=48;
+function makeIndex(items,bounds){
+ const cells=new Map();
+ for(const item of items){const [x0,z0,x1,z1]=bounds(item);for(let i=Math.floor(x0/CELL);i<=Math.floor(x1/CELL);i++)for(let j=Math.floor(z0/CELL);j<=Math.floor(z1/CELL);j++){const key=i+':'+j;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(item)}}
+ return cells;
+}
+function nearby(index,all,x,z){return index?(index.get(Math.floor(x/CELL)+':'+Math.floor(z/CELL))||[]):all}
+export function onRoad(world,x,z){return nearby(world.roadIndex,world.segments,x,z).some(s=>distanceToSegment(x,z,s.a,s.b)<s.width/2+0.8)}
 export function inside(x,z,ring){let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit}return hit}
 export function blocked(world,x,z){
  const l=world.limits;if(x<l[0]+1||z<l[1]+1||x>l[2]-1||z>l[3]-1)return true;
- return world.buildings.some(b=>x>=b.bbox[0]-1&&z>=b.bbox[1]-1&&x<=b.bbox[2]+1&&z<=b.bbox[3]+1&&(inside(x,z,b.ring)||b.ring.some((p,i)=>distanceToSegment(x,z,p,b.ring[(i+1)%b.ring.length])<1.15)));
+ return nearby(world.buildingIndex,world.buildings,x,z).some(b=>x>=b.bbox[0]-1.15&&z>=b.bbox[1]-1.15&&x<=b.bbox[2]+1.15&&z<=b.bbox[3]+1.15&&(inside(x,z,b.ring)||b.ring.some((p,i)=>distanceToSegment(x,z,p,b.ring[(i+1)%b.ring.length])<1.15)));
 }
 export function fresh(world){return {...world.spawn,vx:0,vz:0,steer:0,drift:0,boost:100,impact:0}}
 export function drive(world,s,k,dt){
