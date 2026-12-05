@@ -1,0 +1,13 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../street/index.html'),'utf8');
+const source=html.match(/<script id="physics">([\s\S]*?)<\/script>/)[1];
+const {fresh,step,blocked,buildings}=new Function(source+';return {fresh,step,blocked,buildings}')();
+const advance=(s,k,n)=>{for(let i=0;i<n;i++)step(s,k,1/60)};
+test('acceleration and braking',()=>{const s=fresh();advance(s,{up:true},120);assert.ok(s.z>-100&&s.vz>5);const v=Math.hypot(s.vx,s.vz);advance(s,{down:true},30);assert.ok(Math.hypot(s.vx,s.vz)<v)});
+test('continuous steering',()=>{const s=fresh();s.vz=12;advance(s,{up:true,right:true},30);assert.ok(s.yaw>.2&&s.x>0)});
+test('nitro drains',()=>{const s=fresh();advance(s,{up:true,nitro:true},60);assert.ok(s.boost<100&&s.boost>0)});
+test('building collision map',()=>{assert.ok(blocked(buildings[0].x,buildings[0].z));assert.ok(!blocked(0,-100))});
+test('checkpoint advances',()=>{const s=fresh();s.z=-32;step(s,{},1/60);assert.equal(s.cp,1)});
+test('drift points accumulate',()=>{const s=fresh();s.vz=18;advance(s,{up:true,drift:true,right:true},15);assert.ok(s.drift>0)});
