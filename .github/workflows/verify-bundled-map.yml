@@ -6,11 +6,14 @@ on:
       - 'real-map/data/**'
       - 'real-map/vendor/**'
   workflow_dispatch:
+concurrency:
+  group: bundled-map-validation
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +33,7 @@ jobs:
         run: |
           node --test tests/real-map.test.mjs tests/map-loader.test.mjs
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/infinity-server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/real-map/ >/dev/null && break; sleep 1; done
           npx playwright test tests/bundled-map.spec.mjs --workers=1 --timeout=120000
       - uses: actions/upload-artifact@v4
         if: always()
