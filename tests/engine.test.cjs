@@ -1,0 +1,8 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');const E=vm.runInNewContext(html.match(/<script id="engine">([\s\S]*?)<\/script>/)[1]+'\nEngine');
+test('steering stays within three lanes',()=>{const s=E.fresh();E.steer(s,-1);E.steer(s,-1);assert.equal(s.lane,0);E.steer(s,1);E.steer(s,1);E.steer(s,1);assert.equal(s.lane,2)});
+test('difficulty rises and caps',()=>{assert.equal(E.difficulty(0),0);assert.equal(E.difficulty(85),1);assert.equal(E.difficulty(500),1);assert.ok(E.difficulty(40)>0)});
+test('nitro drains and recharges with bounds',()=>{const s=E.fresh();s.spawn=100;E.step(s,1,true);assert.equal(s.nitro,68);assert.ok(s.speed>200);E.step(s,1,false);assert.equal(s.nitro,76);E.step(s,10,false);assert.equal(s.nitro,100)});
+test('same-lane traffic collision ends run',()=>{const s=E.fresh();s.items=[{lane:1,z:.87,kind:'traffic',pace:1}];E.step(s,.1);assert.equal(s.dead,true);const score=s.score;E.step(s,1);assert.equal(s.score,score)});
+test('other-lane traffic awards one overtake only',()=>{const s=E.fresh();s.items=[{lane:0,z:.87,kind:'traffic',pace:1}];E.step(s,.1);E.step(s,.1);assert.equal(s.dead,false);assert.equal(s.passed,1)});
+test('energy pickup adds score and nitro',()=>{const s=E.fresh();s.nitro=20;s.items=[{lane:1,z:.87,kind:'energy',pace:1}];E.step(s,.1);assert.equal(s.coins,1);assert.ok(s.nitro>=50);assert.ok(s.score>=100)});
+test('deterministic spawn uses valid lane and interval',()=>{const s=E.fresh();s.spawn=0;E.step(s,1/60,false,()=>.5);assert.equal(s.items.length,1);assert.equal(s.items[0].lane,1);assert.ok(s.spawn>0)});
