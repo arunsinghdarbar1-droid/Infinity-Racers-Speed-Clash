@@ -1,0 +1,51 @@
+name: Verify bundled real-map game
+on:
+  push:
+    branches: [fix/bundled-map-validation]
+    paths-ignore:
+      - 'real-map/data/**'
+      - 'real-map/vendor/**'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Acquire real OSM map snapshot
+        run: python3 scripts/fetch-indore.py
+      - name: Bundle pinned engine and install browser tests
+        run: |
+          npm install --no-save --package-lock=false three@0.160.1 @playwright/test@1.51.1
+          mkdir -p real-map/vendor
+          cp node_modules/three/build/three.module.js real-map/vendor/three.module.js
+          cp node_modules/three/LICENSE real-map/vendor/THREE-LICENSE.txt
+          npx playwright install --with-deps chromium
+      - name: Run unit and actual Chromium tests
+        run: |
+          node --test tests/real-map.test.mjs tests/map-loader.test.mjs
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/infinity-server.log 2>&1 &
+          npx playwright test tests/bundled-map.spec.mjs --workers=1 --timeout=120000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-verification
+          path: |
+            street-smoke.png
+            test-results/
+          if-no-files-found: ignore
+      - name: Store tested data and engine on feature branch only
+        if: github.ref == 'refs/heads/fix/bundled-map-validation'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add real-map/data/indore.json real-map/vendor/three.module.js real-map/vendor/THREE-LICENSE.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "Bundle verified OSM snapshot and Three.js engine"
+            git push origin HEAD:fix/bundled-map-validation
+          fi
