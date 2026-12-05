@@ -16,3 +16,11 @@ let speed=Math.hypot(s.vx,s.vz);for(let i=0;i<25;i++)drive(world,s,{down:true},1
 let rejected=false;try{queryFor({...b,north:24})}catch{rejected=true}ok('oversized query rejected',rejected);
 assert.equal(checks.length,7);
 });
+
+test('spatial index agrees with exhaustive lookup and spawn is safe',()=>{
+ const b={south:22.75,west:75.89,north:22.76,east:75.90},p=(lat,lon)=>({lat,lon});
+ const w=convert({elements:[{type:'way',id:1,tags:{highway:'primary'},geometry:[p(22.751,75.895),p(22.759,75.895)]},{type:'way',id:2,tags:{building:'yes'},geometry:[p(22.754,75.896),p(22.754,75.897),p(22.755,75.897),p(22.755,75.896),p(22.754,75.896)]}]},b);
+ const slow={...w,roadIndex:null,buildingIndex:null};
+ for(let x=-600;x<600;x+=13)for(let z=-600;z<600;z+=17){assert.equal(onRoad(w,x,z),onRoad(slow,x,z));assert.equal(blocked(w,x,z),blocked(slow,x,z))}
+ assert.ok(!blocked(w,w.spawn.x,w.spawn.z));assert.ok(onRoad(w,w.spawn.x,w.spawn.z));
+});
