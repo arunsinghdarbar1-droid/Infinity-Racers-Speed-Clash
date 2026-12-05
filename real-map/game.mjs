@@ -1,3 +1,4 @@
+import {requestMap} from './map-loader.mjs';
 import {queryFor,convert,fresh,drive,onRoad} from './core.mjs';
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js';
 const $=id=>document.getElementById(id);
@@ -50,7 +51,7 @@ function build(w){
 }
 const getBounds=()=>Object.fromEntries(['south','west','north','east'].map(id=>[id,Number($(id).value)]));
 function loaded(data,b){const w=convert(data,b);if(w.segments.length>18000||w.buildings.length>2200)throw Error('This extract is too detailed for the prototype. Use a smaller area.');world=w;build(w);keys={};paused=false;acc=0;$('setup').hidden=true;$('pause').textContent='Pause'}
-async function load(file){if(loading)return;loading=true;$('load').disabled=true;$('status').textContent='Loading map geometry…';try{let b=getBounds(),q=queryFor(b),data;if(file){if(file.size>15000000)throw Error('Choose a smaller JSON extract (under 15 MB).');data=JSON.parse(await file.text())}else{const url='https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q);const c=new AbortController(),timer=setTimeout(()=>c.abort(),40000);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error('Map service HTTP '+r.status+'. Import a JSON export instead.');data=await r.json()}finally{clearTimeout(timer)}}loaded(data,b)}catch(e){$('status').textContent='Map not loaded: '+e.message+' You can import a matching Overpass JSON file.'}finally{loading=false;$('load').disabled=false}}
+async function load(file){if(loading)return;loading=true;$('load').disabled=true;$('status').textContent='Loading map geometry…';try{let b=getBounds(),q=queryFor(b),data;if(file){if(file.size>15000000)throw Error('Choose a smaller JSON extract (under 15 MB).');data=JSON.parse(await file.text())}else{data=await requestMap(q,{notify:msg=>$('status').textContent=msg,validate:data=>{try{convert(data,b);return true}catch{return false}}})}loaded(data,b)}catch(e){$('status').textContent='Map not loaded: '+e.message+' You can import a matching Overpass JSON file.'}finally{loading=false;$('load').disabled=false}}
 $('load').onclick=()=>load();$('file').onchange=e=>{if(e.target.files[0])load(e.target.files[0])};$('copyQuery').onclick=async()=>{try{await navigator.clipboard.writeText(queryFor(getBounds()));$('status').textContent='Copied: paste into Overpass Turbo, run and export raw JSON.'}catch(e){$('status').textContent=e.message}};
 function toggle(){if(!world)return;paused=!paused;keys={};acc=0;$('pause').textContent=paused?'Resume':'Pause'}
 $('pause').onclick=toggle;$('reset').onclick=()=>{if(world){s=fresh(world);keys={};acc=0}};
