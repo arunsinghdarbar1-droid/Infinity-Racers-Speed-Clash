@@ -10,12 +10,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - name: Unit tests
-        run: node --test tests/*.test.mjs tests/*.test.cjs
+        shell: bash
+        run: |
+          set -o pipefail
+          node --experimental-test-coverage --test tests/*.test.mjs tests/*.test.cjs | tee "$RUNNER_TEMP/unit.log"
+          echo '### Node unit test coverage' >> "$GITHUB_STEP_SUMMARY"
+          sed -n '/start of coverage report/,/end of coverage report/p' "$RUNNER_TEMP/unit.log" | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
       - name: Install browser test tools
         run: |
           npm install --no-save --package-lock=false @playwright/test@1.63.0
