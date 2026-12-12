@@ -1,0 +1,27 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: node --test tests/*.test.mjs tests/*.test.cjs
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Browser test
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8000/real-map/ >/dev/null && break; sleep 1; done
+          npx playwright test tests/bundled-map.spec.mjs --workers=1 --timeout=180000
