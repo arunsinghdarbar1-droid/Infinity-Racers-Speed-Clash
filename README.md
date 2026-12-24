@@ -5,6 +5,13 @@ Browser alpha 0.1.0 — an AI-assisted educational game-development portfolio pr
 ## Play locally
 Open `index.html` in a modern browser. No dependencies, account or installation needed. Use arrow keys / A and D to change lanes, hold Space for nitro, P to pause. Touch controls are available. Dodge traffic, collect energy and beat your locally stored score.
 
+
+## Experimental real-map build
+
+A separate WebGL prototype is available in `real-map/`. From the repository root, run `python -m http.server 8000` and open `http://localhost:8000/real-map/`. Click **Load real map** to use the bundled Indore OpenStreetMap snapshot and local Three.js engine. Custom bounds require an external map service or a matching imported JSON file. The root `index.html` remains the original arcade game.
+
+See [real-map documentation](real-map/README.md) and [map validation changes](https://github.com/arunsinghdarbar1-droid/Infinity-Racers-Speed-Clash/pull/5). Live deployment and current browser gameplay are not verified by this documentation update.
+
 ## Technical design
 ```mermaid
 flowchart LR
