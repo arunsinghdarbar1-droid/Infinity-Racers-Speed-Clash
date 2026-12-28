@@ -6,9 +6,9 @@ The default real-map prototype uses a repository-bundled Indore OpenStreetMap sn
 
 The main-branch GitHub Actions workflow runs the actual Playwright Chromium suite against a local HTTP server. The browser test blocks every request except the local game origin, loads the bundled map, checks that road and building geometry is rendered, drives with the keyboard, pauses, resets, and asserts that no page errors occurred.
 
-Latest verified main-branch run: [Tests · 25 December 2026](https://github.com/arunsinghdarbar1-droid/Infinity-Racers-Speed-Clash/actions/runs/51710321963) — passed on commit `abbfd72e8092fb1d2d6b6ca553388ab50da1e138`.
+Latest verified main-branch run: [Tests · 26 December 2026](https://github.com/arunsinghdarbar1-droid/Infinity-Racers-Speed-Clash/actions/runs/51976401619) — passed on commit `c63dd09281b99e659c0b7ba545551900c6772bed`. The job completed the unit-test and Playwright Chromium browser-test steps successfully.
 
-This proves the bundled prototype works in the CI Chromium environment with external browser requests blocked. It does **not** establish deployment-host availability, mobile-device performance, live custom-bound imports, or accurate navigation/traffic simulation. Do not treat the experimental prototype as a production navigation system.
+The browser test proves the bundled prototype works in the CI Chromium environment with external browser requests blocked. The separate GitHub Pages deployment workflow also completed successfully for this commit, but the deployed page was not independently reachable during this review. This does **not** establish deployment-host availability, mobile-device performance, live custom-bound imports, or accurate navigation/traffic simulation. Do not treat the experimental prototype as a production navigation system.
 
 ## Data and engine licensing
 
