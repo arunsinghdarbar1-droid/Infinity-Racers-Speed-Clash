@@ -10,7 +10,7 @@ From the repository root, start a local static server:
 python -m http.server 8000
 ```
 
-Open http://localhost:8000/real-map/ and click **Load real map**. The default Indore extract is bundled at `real-map/data/indore.json`, and Three.js 0.160.1 is bundled locally, so default gameplay does not need an external map service or CDN. Serve the files over HTTP rather than opening the HTML as a `file://` URL.
+Open http://localhost:8000/real-map/ and click **Load real map**. The default Indore extract is bundled at `real-map/data/indore.json`, and Three.js 0.160.1 is bundled locally, so default gameplay does not need an external map service or CDN. Custom bounds require an external map service or a matching imported JSON file. Serve the files over HTTP rather than opening the HTML as a `file://` URL.
 
 Changing the map bounds uses the Overpass API. If a public endpoint is unavailable, export matching raw JSON from [Overpass Turbo](https://overpass-turbo.eu/) and import it with the file picker. Keep the requested area small; do not repeatedly poll or automate shared endpoints.
 
@@ -29,4 +29,8 @@ The bundled Indore extract is derived from © OpenStreetMap contributors, https:
 
 ## Verification
 
-Run `node --test tests/real-map.test.mjs` for the synthetic map-geometry checks. These unit tests do not prove that the bundled snapshot renders or that keyboard/touch gameplay works in a real browser. Chromium/WebGL gameplay, blocked-network operation on a deployed host, mobile performance and live custom-bound imports still require separate browser verification before this prototype is promoted as a verified playable release.
+The `Tests` GitHub Actions workflow runs both Node unit tests and a real Playwright Chromium test. The browser test serves the repository locally, blocks every request except the local server, loads the bundled Indore map, checks that road/building statistics appear, verifies keyboard acceleration, pause and reset, and fails on browser page errors. This specifically exercises default gameplay without an external map API or CDN.
+
+The latest recorded main-branch run on 2026-12-28 completed successfully: [GitHub Actions run #16](https://github.com/arunsinghdarbar1-droid/Infinity-Racers-Speed-Clash/actions/runs/52337059622). The GitHub Pages build/deployment for the same commit also completed successfully: [Pages deployment run](https://github.com/arunsinghdarbar1-droid/Infinity-Racers-Speed-Clash/actions/runs/52337057011).
+
+These checks verify the local browser build and successful Pages deployment job. They do not measure mobile-device performance or verify every custom map-bound import. Confirm the published page in a browser before treating the deployment as a production release.
