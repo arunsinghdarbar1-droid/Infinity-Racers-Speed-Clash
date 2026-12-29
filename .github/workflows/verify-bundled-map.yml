@@ -35,7 +35,7 @@ jobs:
           python3 -m http.server 8000 --bind 127.0.0.1 > /tmp/infinity-server.log 2>&1 &
           for i in {1..20}; do curl -fsS http://127.0.0.1:8000/real-map/ >/dev/null && break; sleep 1; done
           npx playwright test tests/bundled-map.spec.mjs --workers=1 --timeout=120000
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-verification
